@@ -1,0 +1,4 @@
+key	name	role	computer	open
+build-1	Build@desk	Build	desk	yes
+review-1	Review@laptop	Review	laptop	yes
+test-1	Test@desk	Test	desk	yes
