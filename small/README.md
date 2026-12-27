@@ -33,8 +33,8 @@ It will come back to you once, when the second assistant is to be opened. If it 
 
 | | |
 |---|---|
-| Tried on | Linux, Python 3.12, with everything below. macOS, Python 3.9: `test_small.py` only |
-| Not tried | Windows |
+| Tried on | Linux, Python 3.12, with everything below. macOS, Python 3.9: `test_small.py` only. Windows under WSL: installed in about two minutes. Native Windows CMD, Python 3.14: two-seat send and reply, plus UTF-8 piped input |
+| Not completed | Full `test_small.py` suite on native Windows; use WSL for the tested setup |
 | Examined by | the three examinations in `../check` (30, 18 and 31 checks), and `test_small.py` for the commands |
 
 The programs are `board.py` (the board), `roster.py` (the list of seats) and `park.py` (the commands), and follow parts 1 and 3 of the protocol, version 0.1.

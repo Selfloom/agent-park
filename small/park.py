@@ -24,7 +24,26 @@ import board as B
 import roster as R
 
 DIR = os.path.abspath(os.path.expanduser(os.environ.get("PARK_DIR") or "~/.park"))
-ME = f"python3 {shlex.quote(os.path.abspath(__file__))}"
+def terminal_arg(value):
+    """Quote a shown command; refuse CMD characters that can change its meaning."""
+    if os.name != "nt":
+        return shlex.quote(value)
+    if any(c in value for c in '%!"') or any(ord(c) < 32 for c in value):
+        raise ValueError("This value cannot be shown safely in CMD; use stdin for text or WSL for a path")
+    out, slashes = '"', 0
+    for c in value:
+        if c == "\\":
+            slashes += 1
+        else:
+            out += "\\" * slashes + c
+            slashes = 0
+    return out + "\\" * (slashes * 2) + '"'
+
+
+try:
+    ME = ("py -3 " if os.name == "nt" else "python3 ") + terminal_arg(os.path.abspath(__file__))
+except ValueError:
+    ME = ""  # the path itself cannot be put into a safe CMD suggestion
 AS = ""                                                 # goes behind every command that is shown, when two share a folder
 EVERY = 2                                               # seconds between two looks at the board
 USUAL = {"/task": "the result", "/review": "passed or not"}     # what is asked for when nothing was said
@@ -383,7 +402,7 @@ def told(row, note=""):
     wanted = B.wants(reply)
     out = [f"#{row['line']}  {show(row['sender'])} {'asks' if wanted else 'tells'} you, {row['at'].replace('T', ' ')}", "    " + show(body)]
     if wanted:
-        out += ["    Reply wanted: " + show(reply), f"    Answer with:  {ME} say {row['line']} '…'{AS}"]
+        out += ["    Reply wanted: " + show(reply), f"    Answer with:  {ME} say {row['line']} {terminal_arg('…')}{AS}"]
     return "\n".join(out + (["    " + note] if note else []))
 
 
@@ -437,8 +456,9 @@ def join(a):
         ready()
         print(f"You are {row['name']}.")
     others = [r["name"] for r in rows() if r["open"] != "gone" and r["key"] != row["key"]]
+    guide = 'INSTALL-WINDOWS-CMD.md' if os.name == 'nt' else 'INSTALL.md'
     print("Also here: " + (", ".join(others) or "nobody yet. The sentence for a second assistant, in another folder:\n"
-          f"  Read {os.path.join(HERE, 'INSTALL.md')}, do steps 1, 2 and 5 with the word {'Review' if row['role'] != 'Review' else 'Build'}, and answer on the board what waits for you."))
+          f"  Read {os.path.join(HERE, guide)}, do steps 1, 2 and 5 with the word {'Review' if row['role'] != 'Review' else 'Build'}, and answer on the board what waits for you."))
     begun, waiting = Follower(row, None).unfinished(), asked(row)
     notes = {r["line"]: "You had begun with the words before this correction" for r in waiting if r["line"] in begun}
     if set(begun) - set(notes):
@@ -457,6 +477,8 @@ def join(a):
 def say(a):
     row = me(a.as_)
     ready()
+    if a.text == "-" and sys.stdin is None:
+        raise Stop(2, "Not written: stdin is closed")
     text = sys.stdin.read() if a.text == "-" else a.text
     body, whom = B.clean(text.replace("|", "｜")), a.whom.strip()
     if not body:
@@ -469,7 +491,7 @@ def say(a):
         except NotRead:
             raise Stop(1, f"Not written: line {n} could not be read. Is there such a line?")
         if old["sealed"]:
-            raise Stop(1, f"Not written: line {n} is hidden, also from whom it came. If you know whom to answer:  {ME} say NAME '… #{n} …'{AS}")
+            raise Stop(1, f"Not written: line {n} is hidden, also from whom it came. If you know whom to answer:  {ME} say NAME {terminal_arg(f'… #{n} …')}{AS}")
         to, tag, named = old["sender"], B.TAG.match(body), [int(x) for x in B.POINTS.findall(body)]
         word = tag[1].lower() if tag and tag[1].lower() in B.TAGS else ""
         root = piece(old)["line"] if word in WORK else n
@@ -495,7 +517,7 @@ def say(a):
             hint = f"#{root} was corrected. It reads now, in line {newest['line']}: {show(B.split(newest['text'])[1])}"
         elif old["protocol_tag"] in ("/task", "/review") and row["key"] in old["required_keys"] and not (tag and tag[1].lower() in B.TAGS) and not any(
                 line(m)["sender_name"].get("keys") == [row["key"]] for m in old["backlinks"]):
-            hint = f"This counts as your answer; nobody will remind you of #{n} again. If you have only begun, write  {ME} say {n} '/take …'{AS}"
+            hint = f"This counts as your answer; nobody will remind you of #{n} again. If you have only begun, write  {ME} say {n} {terminal_arg('/take …')}{AS}"
         if to == row["name"] and re.match("/fix ", body, re.I):                 # a correction goes to everybody who got the old line
             called, _, wanted = B.split(old["text"])
             whom, a.reply = ",".join(called) or "-", a.reply or wanted
@@ -515,7 +537,7 @@ def say(a):
         other = line(n)
         if row["key"] in other["required_keys"] and (not meant or work(n)[0]["line"] != work(meant)[0]["line"]) and not any(
                 line(m)["sender_name"].get("keys") == [row["key"]] for m in other["backlinks"] if m != number):
-            print(f"This has the number of #{n} in it, so it counts as your answer to that as well. If #{n} is still to be done:  {ME} say {n} '/take …'{AS}")
+            print(f"This has the number of #{n} in it, so it counts as your answer to that as well. If #{n} is still to be done:  {ME} say {n} {terminal_arg('/take …')}{AS}")
     if tag and tag[1].lower() == "/take":
         for n in line(number)["refs"][:1]:
             has = work(n)[1]
@@ -664,11 +686,16 @@ def main(argv):
     if not a.command:
         print(__doc__)
         return 0
+    if not ME:
+        print("Not done: the program path cannot be shown safely in CMD; move it to a plain path or use WSL", file=sys.stderr)
+        return 1
     global AS
-    AS = f" --as {a.as_}" if a.as_ else ""
     for f in (sys.stdout, sys.stderr):
         f.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stdin is not None:
+        sys.stdin.reconfigure(encoding="utf-8", errors="strict")
     try:
+        AS = f" --as {a.as_}" if a.as_ else ""
         return {"join": join, "say": say, "wait": wait, "tail": tail, "leave": leave, "watch": watch}[a.command](a) or 0
     except Stop as e:
         print(e.args[1], file=sys.stderr)

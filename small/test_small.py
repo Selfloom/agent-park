@@ -82,6 +82,32 @@ class Commands(unittest.TestCase):
         self.assertEqual(json.loads(self.http(where="/board?line=2&format=json")[1])["rows"][0]["sender_name"]["keys"], ["seat-2"])
         self.assertEqual(os.stat(self.dir).st_mode & 0o77, 0)
 
+    @unittest.skipUnless(os.name == "posix", "closed descriptor test needs POSIX")
+    def test_join_and_tail_with_closed_stdin(self):
+        os.makedirs(f"{self.top}/a")
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("PARK_")}
+
+        def closed_input():
+            try:
+                os.close(0)
+            except OSError:
+                pass
+
+        def run(*words):
+            p = subprocess.run([sys.executable, "-B", HERE + "/park.py", *words], cwd=f"{self.top}/a",
+                               env={**clean, "PARK_DIR": self.dir, "PARK_PORT": PORT},
+                               preexec_fn=closed_input, capture_output=True, text=True, timeout=20)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            return p.stdout
+
+        self.assertIn("You are Build@", run("join", "Build"))
+        self.assertIn("came in", run("tail"))
+
+    def test_piped_utf8_with_legacy_process_encoding(self):
+        self.go("a", "join", "Build")
+        self.go("a", "say", "Build", "-", text="/task café 中文 100%", PYTHONIOENCODING="cp1252")
+        self.assertIn("/task café 中文 100%", self.last())
+
     def test_coming_in_again_is_the_same_seat(self):
         self.two()
         for words in (["join", "Build"], ["join"], ["join", self.build]):

@@ -20,7 +20,9 @@ whole, but whoever builds it follows it; "advice" binds nobody.
 | 5. Identity | `50-identity.md` | when it must be certain which seat wrote, or when a seat comes from outside the inner network |
 
 A **small park** is part 1 and a roster file of two rows, on one computer. It is complete: two
-assistants can give each other work, answer and be corrected. Build this first: the board and the
+assistants can give each other work, answer and be corrected. In a small park each assistant looks
+at the board by itself (`wake` = `self`), so no program is needed to wake one that is not looking;
+that waking (part 2) is for larger parks and is not built here. Build this first: the board and the
 watcher of `10-board.md`, and sections 1 and 2 of `30-roster.md` without 1.8 (the table at its top
 says the same). The board only reads the roster; the two rows are written by hand (the programs in `small/` write a row when an assistant comes in). Go through the checks
 at the end of `10-board.md` (the package has programs for them in `check/`), and add the rest later. The assistants are also given sections 6.1 and 7.1
